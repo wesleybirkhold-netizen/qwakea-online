@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QUAKE (1996) — Hidden Cursor + Pointer Lock</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/js-dos@7.5.0/dist/js-dos.css" />
+  <style>
+    :root {
+      --bg: #0b0c0e;
+      --panel: #15181e;
+      --border: #2a2f3a;
+      --accent: #b45309;
+      --accent-hover: #d97706;
+      --gold: #f59e0b;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #000;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+      flex-shrink: 0;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand {
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      font-size: 13px;
+    }
+
+    #status-pill {
+      background: #08090b;
+      border: 1px solid var(--border);
+      color: #34d399;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    select, input[type="text"] {
+      background: #0b0c0e;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 8px;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 11px;
+    }
+
+    input[type="text"] { width: 145px; }
+
+    button, .file-btn {
+      background: #1f242d;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 5px 9px;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    button:hover, .file-btn:hover { background: #2b323e; }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.primary:hover { background: var(--accent-hover); }
+
+    input[type="file"] { display: none; }
+
+    #viewport-wrapper {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      background: #000;
+      overflow: hidden;
+    }
+
+    #dos {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hide OS cursor inside the game viewport even when iframe blocks requestPointerLock */
+    #dos,
+    #dos * {
+      cursor: none !important;
+    }
+
+    .emulator-options, .sidebar-button { display: none !important; }
+
+    #boot-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 12, 14, 0.96);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 15;
+    }
+
+    #boot-overlay.hidden { display: none; }
+
+    .console-box {
+      width: 100%;
+      max-width: 750px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 20px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.7);
+    }
+
+    .console-box h2 {
+      font-size: 15px;
+      color: var(--gold);
+      margin-bottom: 8px;
+    }
+
+    .console-box p {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 12px;
+    }
+
+    #log {
+      background: #08090b;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 12px;
+      height: 230px;
+      overflow-y: auto;
+      font-size: 11px;
+      line-height: 1.55;
+      color: #34d399;
+      margin-bottom: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .log-warn { color: #fbbf24; }
+    .log-err  { color: #f87171; font-weight: 700; }
+    .log-ping { color: #93c5fd; }
+
+    .controls-hint {
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toolbar">
+    <div class="brand-group">
+      <div class="brand">QUAKE (1996) // 90s PENTIUM II 500MHz</div>
+      <div id="status-pill">BOOTING...</div>
+    </div>
+    <div class="controls">
+      <select id="gameMode" title="Startup mode">
+        <option value="demo" selected>Title Screen &amp; Main Menu</option>
+        <option value="campaign">Episode 1: Dimension of the Doomed (E1M1)</option>
+        <option value="dm_e1m1">Arena Battle: E1M1 (The Slipgate Complex)</option>
+        <option value="dm_e1m2">Arena Battle: E1M2 (Castle of the Damned)</option>
+        <option value="dm_e1m5">Arena Battle: E1M5 (Gloom Keep)</option>
+      </select>
+      <input type="text" id="customUrl" placeholder="Custom .zip / PAK1.PAK URL..." />
+      <button class="primary" id="loadUrlBtn">Load URL</button>
+      <label class="file-btn">
+        Local File
+        <input type="file" id="localFileInput" accept=".zip,.pak" />
+      </label>
+      <button id="addBotBtn" title="Spawn an extra bot (B key)">+ Bot</button>
+      <button id="lockMouseBtn">Lock Mouse</button>
+      <button id="popOutBtn" title="Open in full browser tab for infinite 360° hardware mouse lock">Pop Out Tab</button>
+      <button id="toggleLogBtn">Log</button>
+      <button id="fullscreenBtn">Fullscreen</button>
+    </div>
+  </div>
+
+  <div id="viewport-wrapper">
+    <div id="dos"></div>
+
+    <div id="boot-overlay">
+      <div class="console-box">
+        <h2>AUTO-BOOTING QUAKE (1996) — HIDDEN CURSOR + POINTER LOCK</h2>
+        <p>
+          OS cursor is hidden inside the game viewport. For unlimited 360° hardware mouse lock without hitting screen edges,
+          click <strong>Pop Out Tab</strong> (or <strong>Fullscreen</strong>) in the top bar.
+        </p>
+        <div id="log"></div>
+        <div class="controls-hint">
+          <span><strong>Click Screen</strong>: Lock Mouse | <strong>Left-Click</strong>: Fire | <strong>WASD</strong>: Move | <strong>Esc</strong>: Unlock</span>
+          <button type="button" id="copyLogBtn">Copy Log</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const OrigWorker = window.Worker;
+      window.Worker = function (scriptURL, options) {
+        const urlStr = String(scriptURL);
+        if (/^https?:\/\//i.test(urlStr)) {
+          const baseDir = urlStr.substring(0, urlStr.lastIndexOf("/") + 1);
+          const shimCode =
+            `self.__WASM_BASE__ = ${JSON.stringify(baseDir)};\n` +
+            `importScripts(${JSON.stringify(urlStr)});\n`;
+          const blob = new Blob([shimCode], { type: "application/javascript" });
+          const blobUrl = URL.createObjectURL(blob);
+          return new OrigWorker(blobUrl, options);
+        }
+        return new OrigWorker(scriptURL, options);
+      };
+      window.Worker.prototype = OrigWorker.prototype;
+    })();
+  </script>
+
+  <script src="https://cdn.jsdelivr.net/npm/js-dos@7.5.0/dist/js-dos.js"></script>
+  <script>
+    emulators.pathPrefix = "https://cdn.jsdelivr.net/npm/js-dos@7.5.0/dist/";
+
+    const logEl = document.getElementById("log");
+    const overlayEl = document.getElementById("boot-overlay");
+    const dosEl = document.getElementById("dos");
+    const customUrlInput = document.getElementById("customUrl");
+    const modeSelect = document.getElementById("gameMode");
+    const statusPill = document.getElementById("status-pill");
+    const lockMouseBtn = document.getElementById("lockMouseBtn");
+    const addBotBtn = document.getElementById("addBotBtn");
+
+    let currentCi = null;
+    let cachedGameFiles = null;
+    let cachedBotProgs = null;
+
+    function nowStamp() {
+      const d = new Date();
+      return String(d.getHours()).padStart(2, "0") + ":" +
+             String(d.getMinutes()).padStart(2, "0") + ":" +
+             String(d.getSeconds()).padStart(2, "0") + "." +
+             String(d.getMilliseconds()).padStart(3, "0");
+    }
+
+    function appendLog(message, type = "info") {
+      const line = document.createElement("div");
+      if (type === "warn") line.className = "log-warn";
+      if (type === "err") line.className = "log-err";
+      if (type === "ping") line.className = "log-ping";
+      line.textContent = `[${nowStamp()}] ${message}`;
+      logEl.appendChild(line);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    const GAME_ARCHIVE_MIRRORS = [
+      "https://archive.org/download/quake106/quake106.zip",
+      "https://archive.org/download/msdos_Quake_1996/Quake_1996.zip",
+      "https://cdn.jsdelivr.net/gh/Jason2Brownlee/QuakeOfficialArchive@main/bin/quake106.zip",
+      "https://cdn.jsdelivr.net/gh/0xBrsm/QuakeAssets@main/q1/quake106.zip"
+    ];
+
+    const BOT_MOD_MIRRORS = [
+      "https://cdn.jsdelivr.net/gh/Jason2Brownlee/QuakeOfficialArchive@main/mods/frikbot.zip",
+      "https://cdn.jsdelivr.net/gh/Jason2Brownlee/QuakeOfficialArchive@main/mods/reaper81.zip",
+      "https://archive.org/download/frikbotx/frikbotx.zip"
+    ];
+
+    function normalizeArchiveUrl(url) {
+      const trimmed = url.trim();
+      const match = trimmed.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/);
+      if (match) {
+        const [, user, repo, branch, path] = match;
+        return `https://cdn.jsdelivr.net/gh/user/{repo}@branch/{path}`;
+      }
+      return trimmed;
+    }
+
+    async function fetchWithTimeout(url, timeoutMs = 25000) {
+      appendLog(`[PING:fetch ->] ${url}`, "ping");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        appendLog(`[PING:fetch <-] HTTP ${res.status}`, res.ok ? "ping" : "warn");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return new Uint8Array(await res.arrayBuffer());
+      } catch (err) {
+        clearTimeout(timer);
+        throw err;
+      }
+    }
+
+    function buildAutoexecCfg(mode, hasBotProgs) {
+      const lines = [
+        "+mlook",
+        "lookspring 0",
+        "lookstrafe 0",
+        "v_centerspeed 0",
+        "m_filter 1",
+        "m_pitch 0.022",
+        "m_yaw 0.022",
+        "sensitivity 7.5",
+        "crosshair 1",
+        "fov 100",
+        "gamma 0.72",
+        "bind w +forward",
+        "bind s +back",
+        "bind a +moveleft",
+        "bind d +moveright",
+        "bind SPACE +jump",
+        "bind CTRL +attack",
+        "bind f +attack",
+        "bind MOUSE1 +attack",
+        "bind MOUSE2 +jump",
+        "bind SHIFT +speed",
+        "bind 1 \"impulse 1\"",
+        "bind 2 \"impulse 2\"",
+        "bind 3 \"impulse 3\"",
+        "bind 4 \"impulse 4\"",
+        "bind 5 \"impulse 5\"",
+        "bind 6 \"impulse 6\"",
+        "bind 7 \"impulse 7\"",
+        "bind 8 \"impulse 8\"",
+        "bind b \"impulse 100\"",
+        "bind n \"impulse 102\"",
+        "bind TAB +showscores"
+      ];
+
+      if (mode === "campaign") {
+        lines.push("deathmatch 0", "coop 0", "skill 1", "map e1m1");
+      } else if (mode.startsWith("dm_")) {
+        const mapName = mode.replace("dm_", "");
+        if (hasBotProgs) {
+          lines.push(
+            "deathmatch 1",
+            "teamplay 0",
+            "fraglimit 25",
+            "timelimit 15",
+            "skill 3",
+            "maxplayers 8",
+            `map ${mapName}`,
+            "wait",
+            "wait",
+            "impulse 100",
+            "wait",
+            "impulse 100",
+            "wait",
+            "impulse 100",
+            "wait",
+            "impulse 100"
+          );
+        } else {
+          lines.push(
+            "deathmatch 0",
+            "coop 0",
+            "skill 3",
+            `map ${mapName}`,
+            "wait",
+            "impulse 9"
+          );
+        }
+      }
+
+      return lines.join("\r\n") + "\r\n";
+    }
+
+    function findEmbeddedLhaOffset(bytes) {
+      for (let i = 2; i < Math.min(bytes.length - 10, 262144); i++) {
+        if (
+          bytes[i] === 0x2d &&
+          bytes[i + 1] === 0x6c &&
+          bytes[i + 2] === 0x68 &&
+          (bytes[i + 3] === 0x30 || bytes[i + 3] === 0x35) &&
+          bytes[i + 4] === 0x2d
+        ) {
+          return i - 2;
+        }
+      }
+      return -1;
+    }
+
+    function unpackLhaArchive(lhaBytes) {
+      const files = [];
+      let pos = 0;
+      const decoder = new TextDecoder("ascii");
+
+      while (pos + 22 < lhaBytes.length) {
+        const hdrSize = lhaBytes[pos];
+        if (hdrSize === 0) break;
+        const method = decoder.decode(lhaBytes.subarray(pos + 2, pos + 7));
+        if (!method.startsWith("-lh")) break;
+
+        const view = new DataView(lhaBytes.buffer, lhaBytes.byteOffset + pos);
+        const compSize = view.getUint32(7, true);
+        const origSize = view.getUint32(11, true);
+        const hdrLevel = lhaBytes[pos + 20];
+
+        let fileName = "";
+        let dataStart = pos + hdrSize + 2;
+
+        if (hdrLevel === 0 || hdrLevel === 1) {
+          const nameLen = lhaBytes[pos + 21];
+          fileName = decoder.decode(lhaBytes.subarray(pos + 22, pos + 22 + nameLen));
+          if (hdrLevel === 1) {
+            let extPos = pos + hdrSize + 2;
+            while (extPos + 3 <= lhaBytes.length) {
+              const extSize = lhaBytes[extPos] | (lhaBytes[extPos + 1] << 8);
+              if (extSize === 0) { extPos += 2; break; }
+              const extType = lhaBytes[extPos + 2];
+              if (extType === 0x01) {
+                fileName = decoder.decode(lhaBytes.subarray(extPos + 3, extPos + extSize));
+              } else if (extType === 0x02) {
+                const dir = decoder.decode(lhaBytes.subarray(extPos + 3, extPos + extSize)).replace(/\xff/g, "/");
+                fileName = dir + fileName;
+              }
+              extPos += extSize;
+            }
+            dataStart = extPos;
+          }
+        } else if (hdrLevel === 2) {
+          const totalHdr = lhaBytes[pos] | (lhaBytes[pos + 1] << 8);
+          let extPos = pos + 24;
+          let dir = "";
+          while (extPos + 3 <= pos + totalHdr) {
+            const extSize = lhaBytes[extPos] | (lhaBytes[extPos + 1] << 8);
+            if (extSize === 0) break;
+            const extType = lhaBytes[extPos + 2];
+            if (extType === 0x01) fileName = decoder.decode(lhaBytes.subarray(extPos + 3, extPos + extSize));
+            if (extType === 0x02) dir = decoder.decode(lhaBytes.subarray(extPos + 3, extPos + extSize)).replace(/\xff/g, "/");
+            extPos += extSize;
+          }
+          fileName = dir + fileName;
+          dataStart = pos + totalHdr;
+        }
+
+        const cleanName = fileName.replace(/\\/g, "/");
+        const compData = lhaBytes.subarray(dataStart, dataStart + compSize);
+
+        if (cleanName && !cleanName.endsWith("/")) {
+          if (method === "-lh0-") {
+            files.push({ name: cleanName, data: compData });
+          } else if (method === "-lh5-") {
+            files.push({ name: cleanName, data: decodeLh5(compData, origSize) });
+          }
+        }
+
+        pos = dataStart + compSize;
+      }
+      return files;
+    }
+
+    function decodeLh5(src, origSize) {
+      const out = new Uint8Array(origSize);
+      const DICBIT = 13;
+      const DICSIZ = 1 << DICBIT;
+      const MAXMATCH = 256;
+      const THRESHOLD = 3;
+      const NC = 255 + MAXMATCH + 2 - THRESHOLD;
+      const NP = DICBIT + 1;
+      const NT = 19;
+      const CBIT = 9;
+      const PBIT = 4;
+      const TBIT = 5;
+      const NPT = 19;
+
+      const text = new Uint8Array(DICSIZ);
+      text.fill(0x20);
+
+      let bitbuf = 0;
+      let subbitbuf = 0;
+      let bitcount = 0;
+      let srcPos = 0;
+
+      function fillbuf(n) {
+        bitbuf = (bitbuf << n) & 0xffff;
+        while (n > bitcount) {
+          n -= bitcount;
+          bitbuf |= (subbitbuf << n) & 0xffff;
+          subbitbuf = srcPos < src.length ? src[srcPos++] : 0;
+          bitcount = 8;
+        }
+        bitcount -= n;
+        bitbuf |= subbitbuf >>> bitcount;
+      }
+
+      function getbits(n) {
+        const x = bitbuf >>> (16 - n);
+        fillbuf(n);
+        return x;
+      }
+
+      fillbuf(16);
+
+      const left = new Uint16Array(2 * NC - 1);
+      const right = new Uint16Array(2 * NC - 1);
+      const cLen = new Uint8Array(NC);
+      const ptLen = new Uint8Array(NPT);
+      const cTable = new Uint16Array(4096);
+      const ptTable = new Uint16Array(256);
+
+      function makeTable(nchar, bitlen, tablebits, table) {
+        const count = new Uint16Array(17);
+        const weight = new Uint16Array(17);
+        const start = new Uint16Array(18);
+
+        for (let i = 0; i < nchar; i++) count[bitlen[i]]++;
+        start[1] = 0;
+        for (let i = 1; i <= 16; i++) start[i + 1] = (start[i] + (count[i] << (16 - i))) & 0xffff;
+
+        const jutbits = 16 - tablebits;
+        for (let i = 1; i <= tablebits; i++) {
+          start[i] >>>= jutbits;
+          weight[i] = 1 << (tablebits - i);
+        }
+        for (let i = tablebits + 1; i <= 16; i++) weight[i] = 1 << (16 - i);
+
+        let i = start[tablebits + 1] >>> jutbits;
+        if (i !== 0) {
+          const k = 1 << tablebits;
+          while (i !== k) table[i++] = 0;
+        }
+
+        let avail = nchar;
+        const mask = 1 << (15 - tablebits);
+        for (let ch = 0; ch < nchar; ch++) {
+          const len = bitlen[ch];
+          if (len === 0) continue;
+          const nextcode = start[len] + weight[len];
+          if (len <= tablebits) {
+            for (let k = start[len]; k < nextcode; k++) table[k] = ch;
+          } else {
+            let k = start[len];
+            let p = table;
+            let idx = k >>> jutbits;
+            let shift = len - tablebits;
+            while (shift !== 0) {
+              if (p[idx] === 0) {
+                left[avail] = right[avail] = 0;
+                p[idx] = avail++;
+              }
+              const node = p[idx];
+              if (k & mask) { p = right; idx = node; }
+              else { p = left; idx = node; }
+              k <<= 1;
+              shift--;
+            }
+            p[idx] = ch;
+          }
+          start[len] = nextcode;
+        }
+      }
+
+      function readPtLen(nn, nbit, iSpecial) {
+        const n = getbits(nbit);
+        if (n === 0) {
+          const c = getbits(nbit);
+          ptLen.fill(0, 0, nn);
+          ptTable.fill(c);
+        } else {
+          let i = 0;
+          while (i < n) {
+            let c = bitbuf >>> 13;
+            if (c === 7) {
+              let mask = 1 << 12;
+              while (mask & bitbuf) { mask >>>= 1; c++; }
+            }
+            fillbuf(c < 7 ? 3 : c - 3);
+            ptLen[i++] = c;
+            if (i === iSpecial) {
+              let c2 = getbits(2);
+              while (--c2 >= 0) ptLen[i++] = 0;
+            }
+          }
+          while (i < nn) ptLen[i++] = 0;
+          makeTable(nn, ptLen, 8, ptTable);
+        }
+      }
+
+      function readCLen() {
+        const n = getbits(CBIT);
+        if (n === 0) {
+          const c = getbits(CBIT);
+          cLen.fill(0, 0, NC);
+          cTable.fill(c);
+        } else {
+          let i = 0;
+          while (i < n) {
+            let c = ptTable[bitbuf >>> 8];
+            if (c >= NT) {
+              let mask = 1 << 7;
+              do {
+                c = (bitbuf & mask) ? right[c] : left[c];
+                mask >>>= 1;
+              } while (c >= NT);
+            }
+            fillbuf(ptLen[c]);
+            if (c <= 2) {
+              if (c === 0) c = 1;
+              else if (c === 1) c = getbits(4) + 3;
+              else c = getbits(CBIT) + 20;
+              while (--c >= 0) cLen[i++] = 0;
+            } else {
+              cLen[i++] = c - 2;
+            }
+          }
+          while (i < NC) cLen[i++] = 0;
+          makeTable(NC, cLen, 12, cTable);
+        }
+      }
+
+      function decodeC() {
+        let j = cTable[bitbuf >>> 4];
+        if (j >= NC) {
+          let mask = 1 << 3;
+          do {
+            j = (bitbuf & mask) ? right[j] : left[j];
+            mask >>>= 1;
+          } while (j >= NC);
+        }
+        fillbuf(cLen[j]);
+        return j;
+      }
+
+      function decodeP() {
+        let j = ptTable[bitbuf >>> 8];
+        if (j >= NP) {
+          let mask = 1 << 7;
+          do {
+            j = (bitbuf & mask) ? right[j] : left[j];
+            mask >>>= 1;
+          } while (j >= NP);
+        }
+        fillbuf(ptLen[j]);
+        if (j !== 0) j = (1 << (j - 1)) + getbits(j - 1);
+        return j;
+      }
+
+      let blocksize = 0;
+      let outPos = 0;
+      let r = 0;
+      let count = 0;
+      let k = 0;
+
+      while (outPos < origSize) {
+        if (k > 0) {
+          while (k > 0 && outPos < origSize) {
+            const ch = text[count];
+            out[outPos++] = ch;
+            text[r] = ch;
+            r = (r + 1) & (DICSIZ - 1);
+            count = (count + 1) & (DICSIZ - 1);
+            k--;
+          }
+          continue;
+        }
+
+        if (blocksize === 0) {
+          blocksize = getbits(16);
+          readPtLen(NT, TBIT, 3);
+          readCLen();
+          readPtLen(NP, PBIT, -1);
+        }
+        blocksize--;
+        const j = decodeC();
+        if (j <= 255) {
+          out[outPos++] = j;
+          text[r] = j;
+          r = (r + 1) & (DICSIZ - 1);
+        } else {
+          k = j - 256 + THRESHOLD;
+          count = (r - decodeP() - 1) & (DICSIZ - 1);
+        }
+      }
+      return out;
+    }
+
+    async function extractZipEntries(zipBytes) {
+      const decoder = new TextDecoder();
+      const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+      let eocdOffset = -1;
+      for (let i = zipBytes.length - 22; i >= Math.max(0, zipBytes.length - 65557); i--) {
+        if (zipBytes[i] === 0x50 && zipBytes[i + 1] === 0x4b && zipBytes[i + 2] === 0x05 && zipBytes[i + 3] === 0x06) {
+          eocdOffset = i;
+          break;
+        }
+      }
+      if (eocdOffset === -1) return [];
+
+      const totalEntries = view.getUint16(eocdOffset + 10, true);
+      let cdCursor = view.getUint32(eocdOffset + 16, true);
+      const entries = [];
+
+      for (let i = 0; i < totalEntries; i++) {
+        if (cdCursor + 46 > zipBytes.length || view.getUint32(cdCursor, true) !== 0x02014b50) break;
+        const method = view.getUint16(cdCursor + 10, true);
+        const compSize = view.getUint32(cdCursor + 20, true);
+        const nameLen = view.getUint16(cdCursor + 28, true);
+        const extraLen = view.getUint16(cdCursor + 30, true);
+        const commentLen = view.getUint16(cdCursor + 32, true);
+        const localOffset = view.getUint32(cdCursor + 42, true);
+        const name = decoder.decode(zipBytes.subarray(cdCursor + 46, cdCursor + 46 + nameLen));
+
+        if (!name.endsWith("/") && localOffset + 30 <= zipBytes.length) {
+          const lNameLen = view.getUint16(localOffset + 26, true);
+          const lExtraLen = view.getUint16(localOffset + 28, true);
+          const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+          const compData = zipBytes.subarray(dataStart, dataStart + compSize);
+
+          let rawData = null;
+          if (method === 0) {
+            rawData = compData;
+          } else if (method === 8 && typeof DecompressionStream !== "undefined") {
+            const ds = new DecompressionStream("deflate-raw");
+            const writer = ds.writable.getWriter();
+            writer.write(compData);
+            writer.close();
+            rawData = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+          }
+
+          if (rawData) {
+            entries.push({ name: name.replace(/\\/g, "/"), data: rawData });
+          }
+        }
+        cdCursor += 46 + nameLen + extraLen + commentLen;
+      }
+      return entries;
+    }
+
+    function buildDosBundleZip(fileList) {
+      const encoder = new TextEncoder();
+      const crcTable = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        crcTable[i] = c >>> 0;
+      }
+      function crc32(bytes) {
+        let crc = 0xffffffff;
+        for (let i = 0; i < bytes.length; i++) crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+
+      for (const f of fileList) {
+        const nameBytes = encoder.encode(f.name);
+        const data = f.data;
+        const crc = crc32(data);
+
+        const localHdr = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(localHdr.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(8, 0, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, data.length, true);
+        lv.setUint32(22, data.length, true);
+        lv.setUint16(26, nameBytes.length, true);
+        localHdr.set(nameBytes, 30);
+
+        localParts.push(localHdr, data);
+
+        const cdHdr = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(cdHdr.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, data.length, true);
+        cv.setUint32(24, data.length, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint32(42, offset, true);
+        cdHdr.set(nameBytes, 46);
+
+        centralParts.push(cdHdr);
+        offset += localHdr.length + data.length;
+      }
+
+      const cdStart = offset;
+      let cdSize = 0;
+      for (const c of centralParts) cdSize += c.length;
+
+      const eocd = new Uint8Array(22);
+      const ev = new DataView(eocd.buffer);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(8, fileList.length, true);
+      ev.setUint16(10, fileList.length, true);
+      ev.setUint32(12, cdSize, true);
+      ev.setUint32(16, cdStart, true);
+
+      const out = new Uint8Array(offset + cdSize + 22);
+      let cursor = 0;
+      for (const p of localParts) { out.set(p, cursor); cursor += p.length; }
+      for (const c of centralParts) { out.set(c, cursor); cursor += c.length; }
+      out.set(eocd, cursor);
+      return out;
+    }
+
+    async function extractGameFilesFromArchive(rawBytes) {
+      if (rawBytes.length >= 4 && rawBytes[0] === 0x50 && rawBytes[1] === 0x41 && rawBytes[2] === 0x43 && rawBytes[3] === 0x4b) {
+        const base = cachedGameFiles ? cachedGameFiles.slice() : [];
+        const hasPak0 = base.some((f) => f.name.toUpperCase() === "ID1/PAK0.PAK");
+        const targetName = hasPak0 ? "ID1/PAK1.PAK" : "ID1/PAK0.PAK";
+        const filtered = base.filter((f) => f.name.toUpperCase() !== targetName);
+        filtered.push({ name: targetName, data: rawBytes });
+        return filtered;
+      }
+
+      const outerEntries = await extractZipEntries(rawBytes);
+      const exeEntry = outerEntries.find((e) => e.name.toUpperCase().endsWith("QUAKE.EXE"));
+      if (exeEntry) {
+        const slashIdx = exeEntry.name.lastIndexOf("/");
+        const prefix = slashIdx !== -1 ? exeEntry.name.substring(0, slashIdx + 1) : "";
+        return outerEntries.map((e) => ({
+          name: prefix && e.name.startsWith(prefix) ? e.name.substring(prefix.length) : e.name,
+          data: e.data
+        }));
+      }
+
+      const r1 = outerEntries.find((e) => e.name.toUpperCase().endsWith("RESOURCE.1"));
+      const r2 = outerEntries.find((e) => e.name.toUpperCase().endsWith("RESOURCE.2"));
+      if (!r1) throw new Error("Neither QUAKE.EXE nor resource.1 found in archive.");
+
+      const combined = new Uint8Array(r1.data.length + (r2 ? r2.data.length : 0));
+      combined.set(r1.data, 0);
+      if (r2) combined.set(r2.data, r1.data.length);
+
+      const lhaOffset = findEmbeddedLhaOffset(combined);
+      if (lhaOffset === -1) throw new Error("Embedded LHA archive not found in resource.1.");
+
+      appendLog("[PING:SFX-LHA] Unpacking embedded LHA archive for QUAKE.EXE + ID1/PAK0.PAK...", "ping");
+      const files = unpackLhaArchive(combined.subarray(lhaOffset));
+      appendLog(`[PING:LHA] Extracted ${files.length} DOS game files!`, "ping");
+      return files;
+    }
+
+    async function acquireBotProgs() {
+      if (cachedBotProgs) return cachedBotProgs;
+      for (const url of BOT_MOD_MIRRORS) {
+        try {
+          const bytes = await fetchWithTimeout(url, 10000);
+          if (url.toLowerCase().endsWith(".dat") && bytes.length > 50000) {
+            cachedBotProgs = bytes;
+            appendLog(`[PING:BOTS] Loaded Bot PROGS.DAT (${(bytes.length / 1024).toFixed(1)} KB)!`, "ping");
+            return cachedBotProgs;
+          }
+          const entries = await extractZipEntries(bytes);
+          const progs = entries.find((e) => e.name.toUpperCase().endsWith("PROGS.DAT"));
+          if (progs && progs.data.length > 50000) {
+            cachedBotProgs = progs.data;
+            appendLog(`[PING:BOTS] Loaded Deathmatch Bot AI (${(progs.data.length / 1024).toFixed(1)} KB PROGS.DAT)!`, "ping");
+            return cachedBotProgs;
+          }
+        } catch (e) {}
+      }
+      return null;
+    }
+
+    function lockMouse() {
+      const target = dosEl.querySelector("canvas") || dosEl;
+      if (target && target.focus) target.focus();
+      if (target && target.requestPointerLock && !document.pointerLockElement) {
+        try {
+          const p = target.requestPointerLock();
+          if (p && p.catch) p.catch(() => {});
+        } catch (e) {}
+      }
+    }
+
+    document.addEventListener("pointerlockchange", () => {
+      const locked = Boolean(document.pointerLockElement);
+      lockMouseBtn.textContent = locked ? "Mouse Locked (ESC)" : "Lock Mouse";
+      lockMouseBtn.classList.toggle("primary", locked);
+    });
+
+    dosEl.addEventListener("mousedown", () => {
+      if (!document.pointerLockElement) lockMouse();
+    });
+
+    dosEl.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    lockMouseBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      lockMouse();
+    });
+
+    document.getElementById("popOutBtn").addEventListener("click", () => {
+      const clone = document.documentElement.cloneNode(true);
+      const clonedDos = clone.querySelector("#dos");
+      if (clonedDos) clonedDos.innerHTML = "";
+      const fullHtml = "<!DOCTYPE html>\n" + clone.outerHTML;
+      const blob = new Blob([fullHtml], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, "_blank");
+      if (!win) {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "quake-1996.html";
+        a.click();
+        appendLog("Popup blocked by editor — downloaded 'quake-1996.html'! Open it in Chrome for full hardware Pointer Lock.", "warn");
+      }
+    });
+
+    addBotBtn.addEventListener("click", () => {
+      if (currentCi && currentCi.sendKeyEvent) {
+        currentCi.sendKeyEvent(66, true);
+        setTimeout(() => currentCi.sendKeyEvent(66, false), 50);
+      }
+      lockMouse();
+    });
+
+    async function launchInDosBox(gameFiles) {
+      if (currentCi) {
+        try { await currentCi.exit(); } catch (e) {}
+        currentCi = null;
+      }
+      dosEl.innerHTML = "";
+
+      const encoder = new TextEncoder();
+      const mode = modeSelect.value;
+      const isArena = mode.startsWith("dm_");
+
+      let botProgs = null;
+      if (isArena) {
+        appendLog("[PING:BOTS] Checking Deathmatch Bot AI (FrikBot / Reaper)...", "ping");
+        botProgs = await acquireBotProgs();
+        if (!botProgs) {
+          appendLog("External bot mod mirrors unreachable; launching Nightmare Arena Battle!", "warn");
+        }
+      }
+
+      const useBotMod = Boolean(isArena && botProgs);
+      const quakeArgs = useBotMod
+        ? "-mem 32 -game bots -nocdaudio -nojoy"
+        : "-mem 32 -nocdaudio -nojoy";
+
+      const dosboxConf = [
+        "[sdl]",
+        "autolock=true",
+        "sensitivity=100",
+        "",
+        "[dosbox]",
+        "machine=svga_s3",
+        "memsize=63",
+        "",
+        "[dos]",
+        "xms=true",
+        "ems=false",
+        "umb=false",
+        "",
+        "[cpu]",
+        "core=normal",
+        "cputype=pentium_slow",
+        "cycles=fixed 75000",
+        "",
+        "[mixer]",
+        "rate=22050",
+        "",
+        "[sblaster]",
+        "sbtype=sb16",
+        "sbbase=220",
+        "irq=7",
+        "dma=1",
+        "hdma=5",
+        "",
+        "[autoexec]",
+        "@echo off",
+        "mount c .",
+        "c:",
+        `QUAKE.EXE ${quakeArgs}`
+      ].join("\r\n") + "\r\n";
+
+      const cfgText = buildAutoexecCfg(mode, useBotMod);
+      const bundleFiles = [
+        ...gameFiles.filter((f) => {
+          const low = f.name.toLowerCase();
+          return !low.endsWith("autoexec.cfg") && !low.endsWith("dosbox.conf");
+        }),
+        { name: "ID1/AUTOEXEC.CFG", data: encoder.encode(cfgText) },
+        { name: ".jsdos/dosbox.conf", data: encoder.encode(dosboxConf) }
+      ];
+
+      if (useBotMod) {
+        bundleFiles.push({ name: "BOTS/PROGS.DAT", data: botProgs });
+        bundleFiles.push({ name: "BOTS/AUTOEXEC.CFG", data: encoder.encode(cfgText) });
+      }
+
+      appendLog(`[PING:DOSBox] Launching QUAKE.EXE (63 MB RAM, Pentium II 500MHz)...`, "ping");
+      const zipBytes = buildDosBundleZip(bundleFiles);
+      const blobUrl = URL.createObjectURL(new Blob([zipBytes], { type: "application/zip" }));
+
+      currentCi = await Dos(dosEl, {
+        style: "none",
+        noSideBar: true,
+        noFullscreen: true,
+        noSocialLinks: true,
+        lockMouse: true
+      }).run(blobUrl);
+
+      URL.revokeObjectURL(blobUrl);
+      statusPill.textContent = isArena ? "ARENA ACTIVE" : "RUNNING (90s PC)";
+      appendLog("[PING:READY] QUAKE.EXE running! Cursor hidden over viewport.");
+
+      setTimeout(() => {
+        overlayEl.classList.add("hidden");
+        const canvas = dosEl.querySelector("canvas");
+        if (canvas) canvas.focus();
+      }, 600);
+    }
+
+    async function autoBoot() {
+      overlayEl.classList.remove("hidden");
+      logEl.innerHTML = "";
+      statusPill.textContent = "FETCHING...";
+
+      if (!cachedGameFiles) {
+        for (const url of GAME_ARCHIVE_MIRRORS) {
+          appendLog(`Fetching archive: ${url}`);
+          try {
+            const bytes = await fetchWithTimeout(url, 30000);
+            appendLog(`Downloaded Quake bundle (${(bytes.length / 1024 / 1024).toFixed(2)} MB).`);
+            cachedGameFiles = await extractGameFilesFromArchive(bytes);
+            break;
+          } catch (err) {
+            appendLog(`Archive failed (${err.message}). Trying next...`, "warn");
+          }
+        }
+      }
+
+      if (!cachedGameFiles) {
+        statusPill.textContent = "ERROR";
+        appendLog("Could not download Quake archive from any mirror.", "err");
+        return;
+      }
+
+      try {
+        statusPill.textContent = "BOOTING DOS...";
+        await launchInDosBox(cachedGameFiles);
+      } catch (err) {
+        statusPill.textContent = "BOOT FAILED";
+        appendLog(`DOSBox boot failed: ${err.message}`, "err");
+      }
+    }
+
+    document.getElementById("loadUrlBtn").addEventListener("click", async () => {
+      const raw = customUrlInput.value;
+      if (!raw) return;
+      const url = normalizeArchiveUrl(raw);
+      overlayEl.classList.remove("hidden");
+      appendLog(`Fetching custom URL: ${url}`);
+      try {
+        const bytes = await fetchWithTimeout(url, 30000);
+        cachedGameFiles = await extractGameFilesFromArchive(bytes);
+        await launchInDosBox(cachedGameFiles);
+      } catch (err) {
+        appendLog(`Custom URL error: ${err.message}`, "err");
+      }
+    });
+
+    document.getElementById("localFileInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      overlayEl.classList.remove("hidden");
+      appendLog(`Reading local file: ${file.name}...`);
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        cachedGameFiles = await extractGameFilesFromArchive(bytes);
+        await launchInDosBox(cachedGameFiles);
+      } catch (err) {
+        appendLog(`Local file error: ${err.message}`, "err");
+      }
+    });
+
+    modeSelect.addEventListener("change", () => {
+      if (cachedGameFiles) {
+        launchInDosBox(cachedGameFiles);
+      }
+    });
+
+    document.getElementById("toggleLogBtn").addEventListener("click", () => {
+      overlayEl.classList.toggle("hidden");
+    });
+
+    document.getElementById("copyLogBtn").addEventListener("click", () => {
+      if (navigator.clipboard) navigator.clipboard.writeText(logEl.innerText).catch(() => {});
+      const btn = document.getElementById("copyLogBtn");
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = "Copy Log"; }, 1500);
+    });
+
+    document.getElementById("fullscreenBtn").addEventListener("click", () => {
+      const wrapper = document.getElementById("viewport-wrapper");
+      if (wrapper.requestFullscreen) wrapper.requestFullscreen();
+    });
+
+    autoBoot();
+  </script>
+</body>
+</html>
+
+
